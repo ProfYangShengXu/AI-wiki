@@ -174,6 +174,8 @@ def _search_knowledge(query: str) -> dict:
 
 def _find_card(card_id_or_title: str):
     """根据 ID 或标题模糊查找卡片。"""
+    if not card_id_or_title or not isinstance(card_id_or_title, str):
+        return None
     # 先尝试 ID
     card = card_service.get_card_sync(card_id_or_title)
     if card: return card
@@ -350,20 +352,21 @@ def execute_tool(tool_name: str, params: dict) -> dict:
 
 # ── 辅助函数 ──────────────────────────────────────────
 
-def _clean_json(raw: str) -> dict | None:
+def _extract_json(raw: str, pattern: str) -> str:
+    """去掉 markdown 代码围栏，截取首个匹配的 JSON 片段。"""
     clean = re.sub(r"```(?:json)?\s*|\s*```", "", raw).strip()
-    m = re.search(r"(\{.*\})", clean, re.DOTALL)
-    if m: clean = m.group(1)
-    try: return _json.loads(clean)
+    m = re.search(pattern, clean, re.DOTALL)
+    return m.group(1) if m else clean
+
+
+def _clean_json(raw: str) -> dict | None:
+    try: return _json.loads(_extract_json(raw, r"(\{.*\})"))
     except Exception: return None
 
 
 def _parse_json_array(raw: str) -> list:
-    clean = re.sub(r"```(?:json)?\s*|\s*```", "", raw).strip()
-    m = re.search(r"(\[.*\])", clean, re.DOTALL)
-    if m: clean = m.group(1)
     try:
-        result = _json.loads(clean)
+        result = _json.loads(_extract_json(raw, r"(\[.*\])"))
         return result if isinstance(result, list) else [result]
     except Exception: return []
 

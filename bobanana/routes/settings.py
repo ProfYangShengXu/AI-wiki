@@ -58,16 +58,24 @@ class SettingsUpdate(BaseModel):
     value: str
 
 
-@router.get("/")
-async def get_settings():
-    """读取当前 .env 配置。"""
+def _parse_env() -> dict[str, str]:
+    """读取并解析 .env 为 dict；文件不存在返回空 dict（with 保证句柄释放）。"""
+    if not ENV_PATH.exists():
+        return {}
     env = {}
-    if ENV_PATH.exists():
-        for line in open(ENV_PATH, encoding="utf-8"):
+    with open(ENV_PATH, encoding="utf-8") as f:
+        for line in f:
             line = line.strip()
             if "=" in line and not line.startswith("#"):
                 k, v = line.split("=", 1)
                 env[k.strip()] = v.strip()
+    return env
+
+
+@router.get("/")
+async def get_settings():
+    """读取当前 .env 配置。"""
+    env = _parse_env()
     masked_env = {k: _mask_value(k, v) for k, v in env.items() if k in RELOAD_KEYS}
     return {"status": "success", "data": {"settings": masked_env, "descriptions": RELOAD_KEYS}}
 
@@ -76,13 +84,7 @@ async def get_settings():
 async def save_setting(update: SettingsUpdate):
     """更新单条 .env 配置。"""
     _validate_update(update.key, update.value)
-    env = {}
-    if ENV_PATH.exists():
-        for line in open(ENV_PATH, encoding="utf-8"):
-            line = line.strip()
-            if "=" in line and not line.startswith("#"):
-                k, v = line.split("=", 1)
-                env[k.strip()] = v.strip()
+    env = _parse_env()
 
     env[update.key] = update.value
 
@@ -99,13 +101,7 @@ async def save_settings(updates: list[SettingsUpdate]):
     """批量更新 .env 配置。"""
     for update in updates:
         _validate_update(update.key, update.value)
-    env = {}
-    if ENV_PATH.exists():
-        for line in open(ENV_PATH, encoding="utf-8"):
-            line = line.strip()
-            if "=" in line and not line.startswith("#"):
-                k, v = line.split("=", 1)
-                env[k.strip()] = v.strip()
+    env = _parse_env()
 
     for u in updates:
         env[u.key] = u.value

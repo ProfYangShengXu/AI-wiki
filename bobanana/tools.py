@@ -17,6 +17,9 @@ from bobanana.config import (
 
 logger = logging.getLogger(__name__)
 
+# PDF 解析阈值：单页文本少于此字符数时尝试 OCR；单页/整体超时（秒）
+_MIN_TEXT_CHARS_FOR_OCR, _PDF_PAGE_TIMEOUT_SEC, _PDF_TOTAL_TIMEOUT_SEC = 20, 30, 300
+
 # LLM 懒加载缓存（P0 修复：避免 get_llm 首次调用时 NameError）
 _llm = None
 _llm_cache: dict = {}              # provider -> LLM 实例(可能为 None)
@@ -160,11 +163,11 @@ def _parse_pdf(file_path: str, progress_callback=None) -> list[dict]:
                 with concurrent.futures.ThreadPoolExecutor(1) as pool:
                     f = pool.submit(page.get_text)
                     try:
-                        text = f.result(timeout=30).strip()
+                        text = f.result(timeout=_PDF_PAGE_TIMEOUT_SEC).strip()
                     except concurrent.futures.TimeoutError:
                         logger.warning("第 %d 页解析超时", page_num + 1)
                         text = ""
-                if len(text) < 20:
+                if len(text) < _MIN_TEXT_CHARS_FOR_OCR:
                     ocr_text = _ocr_page(page)
                     if ocr_text and len(ocr_text) > len(text):
                         text = ocr_text
@@ -185,10 +188,10 @@ def _parse_pdf(file_path: str, progress_callback=None) -> list[dict]:
     # 整个 PDF 解析总超时 300s
     t = threading.Thread(target=_parse_all, daemon=True)
     t.start()
-    t.join(timeout=300)
+    t.join(timeout=_PDF_TOTAL_TIMEOUT_SEC)
     result["done"] = True
     if t.is_alive():
-        logger.error("PDF 解析总超时 (300s): %s", file_path)
+        logger.error("PDF 解析总超时 (%ds): %s", _PDF_TOTAL_TIMEOUT_SEC, file_path)
     logger.info("PDF 解析完成: %d 页 (总 %d 页)", len(pages), total)
     return pages
 
@@ -220,7 +223,11 @@ def _parse_docx(file_path: str) -> list[dict]:
     """解析 Word — 按段落分页。"""
     from docx import Document
     pages = []
-    doc = Document(file_path)
+    try:
+        doc = Document(file_path)
+    except Exception as e:
+        logger.error("Word 打开失败: %s", e)  # 损坏/加密 docx 不中断整体导入
+        return [{"page_num": 1, "text": ""}]
     current_text: list[str] = []
     page_num = 1
 
