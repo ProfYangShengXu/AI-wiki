@@ -20,6 +20,10 @@ router = APIRouter(prefix="/api/quiz", tags=["quiz"])
 # ── 掌握度持久化 ────────────────────────────────────
 MASTERY_FILE = CHROMA_DB_DIR / "mastery.json"
 
+MAX_QUESTION_SCORE = 10  # 单题满分
+MASTERY_MAX_PAGES = 10000  # 同步掌握度时一次性拉取的上限
+_JSON_ARRAY_RE = re.compile(r"(\[.*\])", re.DOTALL)  # LLM 返回数组的提取规则
+
 
 def _load_mastery() -> dict[str, dict]:
     """从文件加载掌握度，并同步 ChromaDB 中的已有数据。"""
@@ -36,7 +40,7 @@ def _load_mastery() -> dict[str, dict]:
     # 从 ChromaDB 元数据补充（优先取 ChromaDB 中的值）
     try:
         from bobanana.database import db_manager
-        cards, total = db_manager.list_cards(page=1, limit=10000)
+        cards, total = db_manager.list_cards(page=1, limit=MASTERY_MAX_PAGES)
         for card in cards:
             if card.mastery_attempts > 0 or card.mastery_score > 0:
                 existing = mastery.get(card.id, {"attempts": 0, "score": 0})
@@ -87,7 +91,7 @@ def _mastery_percent(m: dict) -> int:
     attempts = int(m.get("attempts") or 0)
     if attempts <= 0:
         return 0
-    return min(100, max(0, round(score / (attempts * 10) * 100)))
+    return min(100, max(0, round(score / (attempts * MAX_QUESTION_SCORE) * 100)))
 
 
 # ── Request / Response Models ──────────────────────────
@@ -117,10 +121,10 @@ class ExamRequest(BaseModel):
 
 # ── 工具函数 ──────────────────────────────────────────
 
-def _clean_json(raw: str) -> dict | None:
-    """清理 LLM JSON 响应。"""
+def _clean_json(raw: str, pattern: str = r"(\{.*\})") -> dict | list | None:
+    """清理 LLM JSON 响应；pattern 可切换为数组提取规则。"""
     clean = re.sub(r"```(?:json)?\s*|\s*```", "", raw).strip()
-    m = re.search(r"(\{.*\})", clean, re.DOTALL)
+    m = re.search(pattern, clean, re.DOTALL)
     if m: clean = m.group(1)
     try: return _json.loads(clean)
     except Exception: return None
@@ -136,10 +140,7 @@ async def get_batch_mastery(card_ids: str = ""):
     result = {}
     for cid in ids:
         m = _mastery.get(cid, {"attempts": 0, "score": 0})
-        total = max(m.get("attempts", 0) * 10, 1)
-        pct = round(m.get("score", 0) / total * 100)
-        pct = _mastery_percent(m)
-        result[cid] = min(pct, 100)
+        result[cid] = min(_mastery_percent(m), 100)
     return ApiResponse(status="success", data={"mastery": result})
 
 
@@ -147,14 +148,12 @@ async def get_batch_mastery(card_ids: str = ""):
 async def get_mastery(card_id: str):
     """获取某张卡片的掌握度。"""
     m = _mastery.get(card_id, {"attempts": 0, "score": 0})
-    total = max(m.get("attempts", 0) * 10, 1)
-    pct = round(m.get("score", 0) / total * 100)
-    pct = _mastery_percent(m)
+    pct = min(_mastery_percent(m), 100)
     return {"status": "success", "data": {
         "card_id": card_id,
         "attempts": m.get("attempts", 0),
         "score": m.get("score", 0),
-        "mastery_pct": min(pct, 100),
+        "mastery_pct": pct,
     }}
 
 
@@ -184,10 +183,7 @@ async def generate_quiz(card_id: str):
 
     try:
         raw = await loop.run_in_executor(None, _gen)
-        clean = re.sub(r"```(?:json)?\s*|\s*```", "", raw).strip()
-        m = re.search(r"(\[.*\])", clean, re.DOTALL)
-        if m: clean = m.group(1)
-        questions = _json.loads(clean)
+        questions = _clean_json(raw, _JSON_ARRAY_RE)
         if not isinstance(questions, list):
             raise ValueError("非数组")
         return ApiResponse(status="success", data={"card_id": card_id, "questions": questions})
@@ -231,17 +227,16 @@ async def grade_quiz(submission: QuizSubmission):
 
     try:
         raw = await loop.run_in_executor(None, _grade)
-        clean = re.sub(r"```(?:json)?\s*|\s*```", "", raw).strip()
-        match = re.search(r"(\[.*\])", clean, re.DOTALL)
-        if match: clean = match.group(1)
-        results = _json.loads(clean)
+        results = _clean_json(raw, _JSON_ARRAY_RE)
+        if not isinstance(results, list):
+            raise ValueError("非数组")
 
         # 计算总分
         total_score = 0
-        max_score = len(results) * 10
+        max_score = len(results) * MAX_QUESTION_SCORE
         graded = []
         for i, r in enumerate(results):
-            sc = min(10, max(0, int(r.get("score", 5))))
+            sc = min(MAX_QUESTION_SCORE, max(0, int(r.get("score", 5))))
             total_score += sc
             graded.append(QuizResult(
                 question=submission.answers[i].question if i < len(submission.answers) else "",
@@ -371,7 +366,7 @@ async def create_exam(req: ExamRequest):
         for c in cards:
             m = _mastery.setdefault(c.id, {"attempts": 0, "score": 0})
             m["attempts"] += 1
-            m["score"] = min(m["score"] + 3, 10 * m["attempts"])
+            m["score"] = min(m["score"] + 3, MAX_QUESTION_SCORE * m["attempts"])
         _save_mastery(_mastery)
 
         return ApiResponse(status="success", data={

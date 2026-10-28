@@ -14,6 +14,10 @@ from bobanana.tools import embed_text
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_PAGE_SIZE = 50  # 分页默认每页条数
+BULK_LIST_LIMIT = 5000  # 同步全量列举时的上限
+DEDUP_SIMILARITY_THRESHOLD = 0.93  # 去重判定为同一张卡的余弦相似度阈值
+
 
 class CardService:
     """卡片服务层 — 封装所有 ChromaDB 写操作，提供写入隔离。
@@ -40,7 +44,7 @@ class CardService:
         return db_manager.get_card(card_id)
 
     async def list_cards(
-        self, category: str | None = None, page: int = 1, limit: int = 50
+        self, category: str | None = None, page: int = 1, limit: int = DEFAULT_PAGE_SIZE
     ) -> tuple[list[KnowledgeCard], int]:
         return db_manager.list_cards(category, page, limit)
 
@@ -206,7 +210,7 @@ class CardService:
         """同步版批量导入。"""
         return asyncio.run(self.batch_import(cards))
 
-    def list_cards_sync(self, category=None, page=1, limit=5000):
+    def list_cards_sync(self, category=None, page=1, limit=BULK_LIST_LIMIT):
         """同步版列出卡片。"""
         return db_manager.list_cards(category, page, limit)
 
@@ -247,7 +251,7 @@ class CardService:
             except Exception:  # noqa: BLE001 — 指标失败不影响检索
                 pass
 
-    def deduplicate_sync(self, threshold: float = 0.93) -> dict:
+    def deduplicate_sync(self, threshold: float = DEDUP_SIMILARITY_THRESHOLD) -> dict:
         """去重：查找语义相似的卡片，合并后删除重复。返回 {merged: N, deleted: N}。"""
         import numpy as np
 
