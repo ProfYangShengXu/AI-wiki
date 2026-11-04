@@ -14,11 +14,21 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/kb", tags=["knowledgebase"])
 
+DEFAULT_KB_NAME = "默认知识库"
+MAX_KB_NAME_LEN = 64
+
+
+def _normalize_kb_name(raw: str) -> str:
+    """库名去空白并截断, 空名回退默认名(避免出现无名知识库)。"""
+    name = (raw or "").strip()[:MAX_KB_NAME_LEN]
+    return name or DEFAULT_KB_NAME
+
+
 _current_kb: str = CHROMA_COLLECTION_NAME
 _kb_meta: dict[str, dict] = {
     CHROMA_COLLECTION_NAME: {
         "id": CHROMA_COLLECTION_NAME,
-        "name": "默认知识库",
+        "name": DEFAULT_KB_NAME,
         "created": datetime.now(UTC).isoformat(),
         "card_count": 0,
     }
@@ -54,10 +64,11 @@ async def list_kbs():
 @router.post("/create")
 async def create_kb(data: KBCreate):
     kb_id = uuid.uuid4().hex[:12]
-    _kb_meta[kb_id] = {
-        "id": kb_id, "name": data.name,
+    kb_meta = {
+        "id": kb_id, "name": _normalize_kb_name(data.name),
         "created": datetime.now(UTC).isoformat(), "card_count": 0,
     }
+    _kb_meta[kb_id] = kb_meta
     try:
         _ensure_collection("kb_" + kb_id)
     except Exception:
@@ -106,5 +117,5 @@ async def rename_kb(kb_id: str, data: KBRename):
     """重命名知识库。"""
     if kb_id not in _kb_meta:
         raise HTTPException(404, "知识库不存在")
-    _kb_meta[kb_id]["name"] = data.name
+    _kb_meta[kb_id]["name"] = _normalize_kb_name(data.name)
     return {"status": "success", "data": _kb_meta[kb_id]}
