@@ -62,6 +62,9 @@ async def upload_file(file: UploadFile = File(...), file_type: str = "course", k
         original_name = f"upload{ext}"
     safe_name = f"{uuid.uuid4().hex}{ext}"
     dest = UPLOAD_DIR / safe_name
+    # 先看声明大小, 超限直接拒绝, 避免把超大文件整个读进内存。
+    if file.size is not None and file.size > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail=f"文件超过 {MAX_UPLOAD_BYTES // (1024 * 1024)}MB 限制")
     content = await file.read()
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail=f"文件超过 {MAX_UPLOAD_BYTES // (1024 * 1024)}MB 限制")

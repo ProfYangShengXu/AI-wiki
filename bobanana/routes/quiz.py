@@ -125,9 +125,12 @@ def _clean_json(raw: str, pattern: str = r"(\{.*\})") -> dict | list | None:
     """清理 LLM JSON 响应；pattern 可切换为数组提取规则。"""
     clean = re.sub(r"```(?:json)?\s*|\s*```", "", raw).strip()
     m = re.search(pattern, clean, re.DOTALL)
-    if m: clean = m.group(1)
-    try: return _json.loads(clean)
-    except Exception: return None
+    if m:
+        clean = m.group(1)
+    try:
+        return _json.loads(clean)
+    except Exception:
+        return None
 
 
 # ── 端点 ──────────────────────────────────────────────
@@ -357,10 +360,10 @@ async def create_exam(req: ExamRequest):
 
     try:
         raw = await loop.run_in_executor(None, _gen_exam)
-        clean = re.sub(r"```(?:json)?\s*|\s*```", "", raw).strip()
-        match = re.search(r"(\[.*\])", clean, re.DOTALL)
-        if match: clean = match.group(1)
-        questions = _json.loads(clean)
+        # 复用 _clean_json 的清理规则, 避免与 _JSON_ARRAY_RE 两份实现漂移。
+        questions = _clean_json(raw, _JSON_ARRAY_RE.pattern)
+        if questions is None:
+            raise ValueError("LLM 返回的题目不是合法 JSON")
 
         # 批量提升掌握度
         for c in cards:

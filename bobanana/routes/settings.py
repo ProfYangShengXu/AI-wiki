@@ -30,6 +30,8 @@ RELOAD_KEYS = {
     "EMBEDDING_PROVIDER": "嵌入模型 (openai/sentence-transformers)",
     "HOST": "监听地址(127.0.0.1 仅本机 / 0.0.0.0 允许局域网配对)",
 }
+
+
 def _mask_value(key: str, value: str) -> str:
     """API Key 只显示尾号，其他值原样返回。"""
     if "API_KEY" in key and value:
@@ -72,6 +74,17 @@ def _parse_env() -> dict[str, str]:
     return env
 
 
+def _write_env(env: dict[str, str]) -> None:
+    """写回 .env；值含空格/#/引号时加双引号，避免下次解析被截断。"""
+    ENV_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with open(ENV_PATH, "w", encoding="utf-8") as f:
+        for k, v in env.items():
+            needs_quote = any(ch.isspace() for ch in v) or "#" in v
+            if needs_quote and not (v.startswith('"') and v.endswith('"')):
+                v = f'"{v}"'
+            f.write(f"{k}={v}\n")
+
+
 @router.get("/")
 async def get_settings():
     """读取当前 .env 配置。"""
@@ -85,12 +98,8 @@ async def save_setting(update: SettingsUpdate):
     """更新单条 .env 配置。"""
     _validate_update(update.key, update.value)
     env = _parse_env()
-
     env[update.key] = update.value
-
-    with open(ENV_PATH, "w", encoding="utf-8") as f:
-        for k, v in env.items():
-            f.write(f"{k}={v}\n")
+    _write_env(env)
 
     logger.info("设置已更新: %s=%s", update.key, _log_value(update.key, update.value))
     return {"status": "success", "message": f"{RELOAD_KEYS.get(update.key, update.key)} 已更新"}
@@ -102,13 +111,9 @@ async def save_settings(updates: list[SettingsUpdate]):
     for update in updates:
         _validate_update(update.key, update.value)
     env = _parse_env()
-
     for u in updates:
         env[u.key] = u.value
-
-    with open(ENV_PATH, "w", encoding="utf-8") as f:
-        for k, v in env.items():
-            f.write(f"{k}={v}\n")
+    _write_env(env)
 
     logger.info("批量设置已更新: %d 项", len(updates))
     return {"status": "success", "message": f"{len(updates)} 项设置已更新"}

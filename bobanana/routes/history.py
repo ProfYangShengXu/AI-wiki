@@ -61,5 +61,7 @@ async def get_history():
 @router.post("", response_model=ApiResponse)
 async def record_history(record: HistoryRecord):
     _history.append(record.model_dump())
+    # 内存列表同步裁剪, 防止长时间运行无限增长(文件侧靠切片裁剪)。
+    del _history[:-MAX_HISTORY]
     _save_history(_history)
     return ApiResponse(status="success", message="记录成功")
