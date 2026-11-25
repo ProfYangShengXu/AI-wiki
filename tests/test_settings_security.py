@@ -60,3 +60,13 @@ def test_save_setting_accepts_whitelisted_key(client, tmp_env):
     assert resp.status_code == 200
     env_text = tmp_env.read_text(encoding="utf-8")
     assert 'LLM_TEMPERATURE=0.2' in env_text or 'LLM_TEMPERATURE="0.2"' in env_text
+
+
+def test_env_number_falls_back_on_invalid_value(monkeypatch):
+    """数值型 .env 被写成非法值时应回退默认，而不是启动崩溃。"""
+    from bobanana import config
+
+    monkeypatch.setenv("LLM_MAX_TOKENS", "abc")
+    assert config._env_number("LLM_MAX_TOKENS", "4096") == 4096
+    monkeypatch.setenv("LLM_TEMPERATURE", "0.3")
+    assert config._env_number("LLM_TEMPERATURE", "0.1", float) == 0.3

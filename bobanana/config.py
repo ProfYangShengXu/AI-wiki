@@ -24,6 +24,19 @@ LOGS_DIR = DATA_DIR / "logs"
 # ── 加载 .env 文件（如果存在）────────────────────────────────
 load_dotenv(dotenv_path=ENV_FILE)
 
+
+def _env_number(key: str, default: str, cast=int):
+    """读取数值型环境变量；非法值（如手工改成 "abc"）回退默认值而非启动崩溃。"""
+    raw = os.getenv(key, default)
+    try:
+        return cast(raw)
+    except (TypeError, ValueError):
+        import logging
+
+        logging.getLogger(__name__).warning("环境变量 %s=%r 非法，已回退默认值 %s", key, raw, default)
+        return cast(default)
+
+
 # ── LLM 配置 ─────────────────────────────────────────────────
 LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "openai")  # openai | ollama | deepseek
 # 降级链: 逗号分隔, 按顺序尝试 (Phase 2)
@@ -38,9 +51,9 @@ DEEPSEEK_API_KEY: str | None = os.getenv("DEEPSEEK_API_KEY")
 DEEPSEEK_BASE_URL: str = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
 DEEPSEEK_MODEL: str = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
 
-LLM_TEMPERATURE: float = float(os.getenv("LLM_TEMPERATURE", "0.1"))
-LLM_MAX_TOKENS: int = int(os.getenv("LLM_MAX_TOKENS", "4096"))
-LLM_TIMEOUT_SEC: int = int(os.getenv("LLM_TIMEOUT_SEC", "60"))  # LLM 调用超时
+LLM_TEMPERATURE: float = _env_number("LLM_TEMPERATURE", "0.1", float)
+LLM_MAX_TOKENS: int = _env_number("LLM_MAX_TOKENS", "4096")
+LLM_TIMEOUT_SEC: int = _env_number("LLM_TIMEOUT_SEC", "60")  # LLM 调用超时
 
 # ── Embedding 配置 ───────────────────────────────────────────
 EMBEDDING_PROVIDER: Literal["openai", "sentence-transformers"] = os.getenv(
