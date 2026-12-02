@@ -113,6 +113,18 @@ class TestChunkTextExtended:
             assert result[1].startswith(result[0][-5:]) or \
                    result[0].endswith(result[1][:5])
 
+    def test_overlap_not_less_than_max_chars_terminates(self):
+        """overlap >= max_chars 时必须收敛(回归: 曾导致死循环)。"""
+        result = chunk_text("A" * 300, max_chars=50, overlap=200)
+        assert len(result) > 1
+        for chunk in result:
+            assert len(chunk) <= 50
+        assert "".join(result).count("A") >= 300
+
+    def test_non_positive_max_chars_returns_whole_text(self):
+        """max_chars <= 0 时不做切分, 避免空块或除零类异常。"""
+        assert chunk_text("hello world", max_chars=0) == ["hello world"]
+
 
 class TestScanResult:
     """ScanResult 数据类测试。"""

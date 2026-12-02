@@ -122,15 +122,24 @@ def _emit_event(stream_cb, progress_callback, evt):
         _safe_cb(progress_callback, evt)
 
 
+# 字符数→token 的粗略估算系数(中英混排经验值)
+CHARS_PER_TOKEN_ESTIMATE = 4
+# 模拟流式输出的单次 delta 字符数
+STREAM_DELTA_CHARS = 24
+# 工具参数/结果摘要的最大展示长度
+SUMMARY_ARG_VALUE_MAX = 20
+SUMMARY_RESULT_MAX = 80
+
+
 def _approx_tokens(text: str) -> int:
-    return max(1, len(text or "") // 4)
+    return max(1, len(text or "") // CHARS_PER_TOKEN_ESTIMATE)
 
 
 def _emit_text_delta(stream_cb, text: str) -> None:
     """原生 invoke 非增量, 按片段切块模拟流式输出。"""
     if stream_cb is None or not text:
         return
-    step = 24
+    step = STREAM_DELTA_CHARS
     for i in range(0, len(text), step):
         _safe_cb(stream_cb, {"type": "llm.delta", "delta": text[i:i + step]})
 
@@ -171,8 +180,8 @@ def _summary_args(params) -> str:
         items = []
         for k, v in (params or {}).items():
             sv = str(v)
-            if len(sv) > 20:
-                sv = sv[:20] + "..."
+            if len(sv) > SUMMARY_ARG_VALUE_MAX:
+                sv = sv[:SUMMARY_ARG_VALUE_MAX] + "..."
             items.append(f"{k}={sv}")
         return ",".join(items) or "-"
     except Exception:
@@ -183,13 +192,13 @@ def _summarize_result(result) -> str:
     try:
         if isinstance(result, dict):
             if result.get("error"):
-                return str(result["error"])[:80]
+                return str(result["error"])[:SUMMARY_RESULT_MAX]
             if result.get("status"):
                 return str(result["status"])
             if result.get("count") is not None:
                 return f"{result['count']} 条结果"
-            return str(result)[:80]
-        return str(result)[:80]
+            return str(result)[:SUMMARY_RESULT_MAX]
+        return str(result)[:SUMMARY_RESULT_MAX]
     except Exception:
         return ""
 

@@ -298,9 +298,16 @@ def _parse_text(file_path: str) -> list[dict]:
 # ═══════════════════════════════════════════════════════════
 
 def chunk_text(text: str, max_chars: int = 500, overlap: int = 0) -> list[str]:
-    """将长文本按最大字符数分块，可配置重叠字符数。"""
+    """将长文本按最大字符数分块，可配置重叠字符数。
+
+    ``max_chars`` 非法(<=0)时直接返回原文，``overlap`` 大于 ``max_chars`` 时
+    clamp 到 ``max_chars - 1`` —— 否则 ``start = cut - overlap`` 不再前进，会死循环。
+    """
     if not text:
         return [""] if text == "" else []
+    if max_chars <= 0:
+        return [text]
+    overlap = max(0, min(overlap, max_chars - 1))
     if len(text) <= max_chars:
         return [text]
 
