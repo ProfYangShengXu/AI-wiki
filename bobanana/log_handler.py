@@ -60,6 +60,8 @@ class MemoryLogHandler(logging.Handler):
 
     def get_recent(self, n: int = 100, level: str | None = None) -> list[dict]:
         """获取最近的 n 条日志，可选按级别过滤。"""
+        if n <= 0:
+            return []
         entries = list(self.buffer)
         if level:
             entries = [e for e in entries if e["level"] == level.upper()]

@@ -21,7 +21,6 @@ router = APIRouter(prefix="/api/cards", tags=["cards"])
 @router.post("/generate", response_model=ApiResponse, status_code=201)
 async def generate_card(data: CardCreate):
     """用 LLM 生成知识卡片内容。"""
-    import asyncio
     loop = asyncio.get_event_loop()
 
     def _gen():
@@ -60,7 +59,7 @@ async def generate_card(data: CardCreate):
     card_data = CardCreate(
         title=parsed.get("title", data.title),
         aliases=parsed.get("aliases", data.aliases or []),
-        content=parsed.get("content", parsed.get("content", "")),
+        content=parsed.get("content", ""),
         examples=parsed.get("examples", []),
         questions=parsed.get("questions", []),
         category=parsed.get("category", data.category or "未分类"),
