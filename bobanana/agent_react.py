@@ -129,6 +129,13 @@ STREAM_DELTA_CHARS = 24
 # 工具参数/结果摘要的最大展示长度
 SUMMARY_ARG_VALUE_MAX = 20
 SUMMARY_RESULT_MAX = 80
+# 注入 prompt 的对话历史最大轮数(Ask/Agent 共用)
+HISTORY_CONTEXT_TURNS = 4
+# 工具观测的截断阈值与预览长度
+OBSERVATION_MAX_CHARS = 800
+OBSERVATION_PREVIEW_CHARS = 400
+# 异常栈回显的最大长度
+TRACEBACK_TAIL_CHARS = 500
 
 
 def _approx_tokens(text: str) -> int:
@@ -234,7 +241,7 @@ def run_ask_mode(question: str, chat_history: list[dict] = None, stream_cb: Call
         pass
 
     history_text = ""
-    for m in (chat_history or [])[-4:]:
+    for m in (chat_history or [])[-HISTORY_CONTEXT_TURNS:]:
         role = "用户" if m.get("role") == "user" else "助手"
         history_text += f"{role}: {m.get('content', '')}\n"
 
@@ -357,7 +364,7 @@ def run_agent_mode(
     system = SYSTEM_AGENT.format(tools_desc=tools_desc)
 
     history_text = ""
-    for m in (chat_history or [])[-4:]:
+    for m in (chat_history or [])[-HISTORY_CONTEXT_TURNS:]:
         role = "用户" if m.get("role") == "user" else "助手"
         history_text += f"{role}: {m.get('content', '')}\n"
 
@@ -472,10 +479,10 @@ def run_agent_mode(
                     result = execute_tool(tool_name, clean_params)
                     observation = json.dumps(result, ensure_ascii=False, indent=2)
 
-                    if len(observation) > 800:
-                        observation = observation[:800] + "\n...(truncated)"
+                    if len(observation) > OBSERVATION_MAX_CHARS:
+                        observation = observation[:OBSERVATION_MAX_CHARS] + "\n...(truncated)"
 
-                    conversation += f"\n\n执行 {tool_name}: {observation[:400]}"
+                    conversation += f"\n\n执行 {tool_name}: {observation[:OBSERVATION_PREVIEW_CHARS]}"
                     tokens_used += _approx_tokens(observation)
                     steps_summary.append(f"{tool_name}({_summary_args(clean_params)})")
                     emit({"stage": "agent", "status": "observe", "tool": tool_name})
@@ -500,7 +507,7 @@ def run_agent_mode(
         import traceback
         tb = traceback.format_exc()
         logger.error("ReAct 循环异常: %s\n%s", e, tb)
-        return f"Agent 推理出错: {type(e).__name__}: {e}\n\nTraceback:\n{tb[-500:]}"
+        return f"Agent 推理出错: {type(e).__name__}: {e}\n\nTraceback:\n{tb[-TRACEBACK_TAIL_CHARS:]}"
 
 
 def _parse_reAct(text: str) -> tuple[str, tuple[str, dict] | None]:

@@ -1,9 +1,8 @@
-import os
-
 """Agent 工具集 — 文档解析、网络搜索、嵌入模型、文本分块。"""
 
 import concurrent.futures
 import logging
+import os
 import re
 import threading
 import time
@@ -51,6 +50,8 @@ def _get_llm_executor() -> _ExecutorProxy:
                     max_workers=4, thread_name_prefix="study-wiki-llm"
                 )
     return _ExecutorProxy(_llm_executor)
+
+
 def reset_llm_cache() -> None:
     """清空 LLM 实例缓存与熔断状态，配置变更后调用。"""
     global _llm
