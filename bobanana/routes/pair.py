@@ -34,6 +34,12 @@ SW_PAIR_404 = "SW-PAIR-404"
 
 PAIR_DATA_FILE = DATA_DIR / "data" / "pairing.json"
 CODE_TTL_SEC = 300
+CODE_LENGTH = 6
+CODE_MODULUS = 1_000_000
+MIN_CODE_TTL_SEC = 30
+MAX_CODE_TTL_SEC = 3600
+MAX_DEVICE_ID_LEN = 64
+DEVICE_HASH_LEN = 12
 
 _lock = threading.Lock()
 _current_code: dict | None = None  # {"code": str, "expires": float}
@@ -74,8 +80,8 @@ def _constant_time_eq(a: str, b: str) -> bool:
 @router.post("/code", response_model=ApiResponse)
 async def create_pair_code(req: PairCodeRequest | None = None):
     """生成一次性 6 位配对码 (默认 300s 过期)。"""
-    ttl = max(30, min(int(req.ttl_sec) if req else CODE_TTL_SEC, 3600))
-    code = f"{secrets.randbelow(1_000_000):06d}"
+    ttl = max(MIN_CODE_TTL_SEC, min(int(req.ttl_sec) if req else CODE_TTL_SEC, MAX_CODE_TTL_SEC))
+    code = f"{secrets.randbelow(CODE_MODULUS):0{CODE_LENGTH}d}"
     global _current_code
     with _lock:
         _current_code = {"code": code, "expires": time.monotonic() + ttl}
@@ -91,9 +97,9 @@ async def verify_pair(req: PairVerifyRequest):
     global _current_code
     code = (req.code or "").strip()
     device_id = (req.device_id or "").strip()
-    if len(code) != 6 or not code.isdigit():
-        raise SWError(SW_PAIR_400, "配对码格式错误(应为 6 位数字)")
-    if not device_id or len(device_id) > 64:
+    if len(code) != CODE_LENGTH or not code.isdigit():
+        raise SWError(SW_PAIR_400, f"配对码格式错误(应为 {CODE_LENGTH} 位数字)")
+    if not device_id or len(device_id) > MAX_DEVICE_ID_LEN:
         raise SWError(SW_PAIR_400, "设备标识缺失或过长")
 
     with _lock:
@@ -112,7 +118,7 @@ async def verify_pair(req: PairVerifyRequest):
     devices = _load_devices()
     devices[device_id] = {
         "paired_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "device_id_hash": hashlib.sha256(device_id.encode("utf-8")).hexdigest()[:12],
+        "device_id_hash": hashlib.sha256(device_id.encode("utf-8")).hexdigest()[:DEVICE_HASH_LEN],
     }
     _save_devices(devices)
     return ApiResponse(status="success", data={

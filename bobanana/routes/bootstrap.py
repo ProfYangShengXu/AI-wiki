@@ -210,14 +210,12 @@ def _write_env_file(env_path: Path, updates: dict[str, str]) -> None:
         if key:
             key_positions[key] = idx
 
-    updated = set()
     for key, value in updates.items():
         quoted = f'{key}="{value}"'
         if key in key_positions:
             lines[key_positions[key]] = quoted
         else:
             lines.append(quoted)
-        updated.add(key)
 
     fd, tmp_name = tempfile.mkstemp(prefix=".env.", dir=str(env_path.parent))
     try:

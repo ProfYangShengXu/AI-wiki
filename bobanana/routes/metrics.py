@@ -3,15 +3,11 @@
 鉴权由既有 auth 中间件统一处理, 本路由内不重复实现。
 """
 
-import logging
-
 from fastapi import APIRouter
 
 from bobanana import config
 from bobanana.models import ApiResponse
 from bobanana.observability import metrics
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["metrics"])
 

@@ -1,6 +1,5 @@
 """知识库管理 — 多库隔离，每个库使用独立 ChromaDB 集合。"""
 
-import logging
 import uuid
 from datetime import UTC, datetime
 
@@ -9,8 +8,6 @@ from pydantic import BaseModel
 
 from bobanana.config import CHROMA_COLLECTION_NAME
 from bobanana.database import db_manager
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/kb", tags=["knowledgebase"])
 
